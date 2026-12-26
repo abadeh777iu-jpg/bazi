@@ -51,6 +51,71 @@ function sideExtrude(points, width, bevel = 0.03, bevelSegs = 2) {
   return geo;
 }
 
+
+/* Rounded-rectangle cross-section ring, CCW seen from +Z. */
+function roundedRing(halfW, y0, y1, corner, seg = 3) {
+  const pts = [];
+  const cy = (y0 + y1) / 2;
+  const hh = (y1 - y0) / 2;
+  const r = Math.min(corner, halfW, hh);
+  const corners = [
+    [halfW - r, cy + hh - r],
+    [-halfW + r, cy + hh - r],
+    [-halfW + r, cy - hh + r],
+    [halfW - r, cy - hh + r],
+  ];
+  for (let c = 0; c < 4; c++) {
+    const [cx, cyy] = corners[c];
+    const a0 = (c * Math.PI) / 2;
+    for (let i = 0; i <= seg; i++) {
+      const a = a0 + (i / seg) * (Math.PI / 2);
+      pts.push([cx + Math.cos(a) * r, cyy + Math.sin(a) * r]);
+    }
+  }
+  return pts;
+}
+
+/* Loft a smooth car shell from cross-sections along Z. */
+function loftBody(sections, seg = 3) {
+  const rings = sections.map((s) => roundedRing(s.halfW, s.y0, s.y1, s.r ?? 0.1, seg));
+  const n = rings[0].length;
+  const pos = [];
+  const idx = [];
+  for (let i = 0; i < sections.length; i++) {
+    for (let j = 0; j < n; j++) pos.push(rings[i][j][0], rings[i][j][1], sections[i].z);
+  }
+  for (let i = 0; i < sections.length - 1; i++) {
+    for (let j = 0; j < n; j++) {
+      const a = i * n + j;
+      const b = i * n + ((j + 1) % n);
+      const c = (i + 1) * n + j;
+      const d = (i + 1) * n + ((j + 1) % n);
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const cap = (ringIndex, flip) => {
+    const base = ringIndex * n;
+    let cx = 0, cy = 0;
+    for (let j = 0; j < n; j++) { cx += rings[ringIndex][j][0]; cy += rings[ringIndex][j][1]; }
+    cx /= n; cy /= n;
+    const ci = pos.length / 3;
+    pos.push(cx, cy, sections[ringIndex].z);
+    for (let j = 0; j < n; j++) {
+      const a = base + j;
+      const b = base + ((j + 1) % n);
+      if (flip) idx.push(ci, b, a); else idx.push(ci, a, b);
+    }
+  };
+  cap(0, true);
+  cap(sections.length - 1, false);
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function addContactPlane(parent, w, d, contactTex, opacity = 0.85) {
   const mat = new THREE.MeshBasicMaterial({
     map: contactTex,
@@ -174,8 +239,8 @@ export function createPlayerCar(ctx) {
   const { contactTex, plateTex } = ctx;
   const group = new THREE.Group();
 
-  const paint = paintMat(0x1448b8);
-  const paintDS = paintMat(0x1448b8, { side: THREE.DoubleSide });
+  const paint = paintMat(0x1650c8, { metalness: 0.62, roughness: 0.26 });
+  const paintDS = paintMat(0x1650c8, { metalness: 0.62, roughness: 0.26, side: THREE.DoubleSide });
   const chrome = chromeMat();
   const glass = glassMat();
   const tire = tireMat();
@@ -186,93 +251,101 @@ export function createPlayerCar(ctx) {
   const head = headLampMat();
   const amber = amberLampMat();
 
-  /* ---- body shell ---- */
-  const bodyProfile = [
-    [-2.16, 0.36], [-2.17, 0.58], [-2.10, 0.68], [-1.72, 0.74], [-0.94, 0.80],
-    [0.20, 0.82], [1.28, 0.81], [1.98, 0.79], [2.15, 0.72], [2.16, 0.54],
-    [2.12, 0.36], [1.80, 0.31], [-1.80, 0.31],
+  /* ---- sculpted body shell (lofted rounded cross-sections) ---- */
+  const bodySections = [
+    { z: -2.16, halfW: 0.66, y0: 0.40, y1: 0.58, r: 0.07 },
+    { z: -2.10, halfW: 0.79, y0: 0.34, y1: 0.72, r: 0.10 },
+    { z: -1.90, halfW: 0.845, y0: 0.30, y1: 0.80, r: 0.12 },
+    { z: -1.30, halfW: 0.86, y0: 0.29, y1: 0.84, r: 0.13 },
+    { z: -0.92, halfW: 0.86, y0: 0.29, y1: 0.86, r: 0.13 },
+    { z: 0.10, halfW: 0.86, y0: 0.29, y1: 0.87, r: 0.13 },
+    { z: 1.20, halfW: 0.86, y0: 0.29, y1: 0.86, r: 0.13 },
+    { z: 1.85, halfW: 0.83, y0: 0.30, y1: 0.83, r: 0.12 },
+    { z: 2.10, halfW: 0.76, y0: 0.34, y1: 0.77, r: 0.10 },
+    { z: 2.16, halfW: 0.64, y0: 0.40, y1: 0.70, r: 0.07 },
   ];
-  const body = new THREE.Mesh(sideExtrude(bodyProfile, 1.70, 0.04, 2), paint);
+  const body = new THREE.Mesh(loftBody(bodySections, 3), paint);
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
 
   /* ---- greenhouse ---- */
-  const cabinProfile = [
-    [-1.00, 0.76], [-0.52, 1.18], [-0.20, 1.40], [0.52, 1.41], [0.86, 1.30],
-    [1.26, 0.79], [1.00, 0.76],
+  const cabinSections = [
+    { z: -0.98, halfW: 0.80, y0: 0.78, y1: 0.84, r: 0.05 },
+    { z: -0.60, halfW: 0.77, y0: 0.78, y1: 1.13, r: 0.08 },
+    { z: -0.26, halfW: 0.71, y0: 0.78, y1: 1.39, r: 0.10 },
+    { z: 0.42, halfW: 0.71, y0: 0.78, y1: 1.41, r: 0.10 },
+    { z: 0.84, halfW: 0.74, y0: 0.78, y1: 1.32, r: 0.10 },
+    { z: 1.22, halfW: 0.79, y0: 0.78, y1: 0.86, r: 0.06 },
   ];
-  const cabin = new THREE.Mesh(sideExtrude(cabinProfile, 1.46, 0.045, 2), paintDS);
+  const cabin = new THREE.Mesh(loftBody(cabinSections, 3), paintDS);
   cabin.castShadow = true;
   group.add(cabin);
 
   /* ---- glass ---- */
-  const windsHI = addBox(group, 1.30, 0.028, 0.66, 0, 0.975, -0.765, glass, 0, -0.72);
-  windsHI.castShadow = false;
-  const rearGlass = addBox(group, 1.26, 0.028, 0.70, 0, 1.045, 1.055, glass, 0, 0.91);
-  rearGlass.castShadow = false;
+  const winds = addBox(group, 1.36, 0.03, 0.90, 0, 1.115, -0.62, glass, 0, -0.652);
+  winds.castShadow = false;
+  const rglass = addBox(group, 1.33, 0.03, 0.62, 0, 1.095, 1.02, glass, 0, 0.866);
+  rglass.castShadow = false;
 
-  const frontSideWin = [[-0.86, 0.88], [-0.40, 1.29], [0.02, 1.29], [0.02, 0.88]];
-  const rearSideWin = [[0.10, 0.88], [0.10, 1.29], [0.82, 1.29], [1.16, 0.88]];
-  const fsw = new THREE.Mesh(sideExtrude(frontSideWin, 0.014, 0.001, 1), glass);
-  fsw.position.x = 0.729;
-  const rsw = new THREE.Mesh(sideExtrude(rearSideWin, 0.014, 0.001, 1), glass);
-  rsw.position.x = 0.729;
-  const fswL = new THREE.Mesh(sideExtrude(frontSideWin, 0.014, 0.001, 1), glass);
-  fswL.position.x = -0.729;
-  const rswL = new THREE.Mesh(sideExtrude(rearSideWin, 0.014, 0.001, 1), glass);
-  rswL.position.x = -0.729;
-  group.add(fsw, rsw, fswL, rswL);
-
-  /* ---- bright trim ---- */
+  const frontSideWin = [[-0.86, 0.90], [-0.44, 1.30], [0.02, 1.30], [0.02, 0.88]];
+  const rearSideWin = [[0.10, 0.88], [0.10, 1.30], [0.80, 1.30], [1.14, 0.88]];
   for (const sx of [-1, 1]) {
-    addBox(group, 0.018, 0.026, 2.04, sx * 0.737, 0.865, 0.14, chrome);
-    addBox(group, 0.014, 0.030, 1.92, sx * 0.706, 1.305, 0.22, chrome);
-    addBox(group, 0.020, 0.042, 4.02, sx * 0.860, 0.665, 0.0, chrome);
-    addBox(group, 0.008, 0.42, 0.014, sx * 0.858, 0.585, -0.44, seam);
-    addBox(group, 0.008, 0.42, 0.014, sx * 0.858, 0.585, 0.52, seam);
-    addBox(group, 0.008, 0.42, 0.014, sx * 0.858, 0.585, 1.34, seam);
-    addBox(group, 0.024, 0.034, 0.17, sx * 0.866, 0.735, -0.10, chrome);
-    addBox(group, 0.024, 0.034, 0.17, sx * 0.866, 0.735, 0.66, chrome);
-    addBox(group, 0.03, 0.028, 0.11, sx * 0.865, 0.90, -0.80, chrome);
-    addBox(group, 0.15, 0.095, 0.05, sx * 0.94, 0.955, -0.78, paint);
+    const f = new THREE.Mesh(sideExtrude(frontSideWin, 0.014, 0.001, 1), glass);
+    f.position.x = sx * 0.724;
+    const r = new THREE.Mesh(sideExtrude(rearSideWin, 0.014, 0.001, 1), glass);
+    r.position.x = sx * 0.724;
+    group.add(f, r);
+
+    addBox(group, 0.022, 0.50, 0.07, sx * 0.726, 1.08, 0.06, paint);
+    addBox(group, 0.016, 0.026, 2.00, sx * 0.728, 0.865, 0.14, chrome);
+    addBox(group, 0.014, 0.028, 1.50, sx * 0.715, 1.365, 0.14, chrome);
+    addBox(group, 0.020, 0.040, 4.00, sx * 0.862, 0.665, 0.0, chrome);
+    addBox(group, 0.008, 0.40, 0.014, sx * 0.861, 0.59, -0.42, seam);
+    addBox(group, 0.008, 0.40, 0.014, sx * 0.861, 0.59, 0.50, seam);
+    addBox(group, 0.008, 0.40, 0.014, sx * 0.861, 0.59, 1.34, seam);
+    addBox(group, 0.024, 0.032, 0.17, sx * 0.866, 0.735, -0.10, chrome);
+    addBox(group, 0.024, 0.032, 0.17, sx * 0.866, 0.735, 0.64, chrome);
+    addBox(group, 0.03, 0.028, 0.11, sx * 0.865, 0.90, -0.82, chrome);
+    addBox(group, 0.15, 0.09, 0.05, sx * 0.945, 0.955, -0.80, paint);
     for (const wz of [-1.38, 1.40]) {
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.032, 6, 18, Math.PI), paint);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.035, 7, 20, Math.PI), paint);
       arch.rotation.y = Math.PI / 2;
-      arch.position.set(sx * 0.845, 0.335, wz);
+      arch.position.set(sx * 0.838, 0.33, wz);
       arch.castShadow = true;
       group.add(arch);
     }
   }
 
   /* ---- bumpers ---- */
-  addBox(group, 1.80, 0.115, 0.17, 0, 0.46, -2.215, chrome);
-  addBox(group, 1.80, 0.125, 0.17, 0, 0.46, 2.215, chrome);
+  addBox(group, 1.80, 0.115, 0.16, 0, 0.455, -2.20, chrome);
+  addBox(group, 1.80, 0.12, 0.16, 0, 0.455, 2.20, chrome);
   for (const sx of [-1, 1]) {
-    addBox(group, 0.07, 0.24, 0.09, sx * 0.44, 0.50, -2.26, chrome);
-    addBox(group, 0.07, 0.24, 0.09, sx * 0.44, 0.50, 2.26, chrome);
+    addBox(group, 0.07, 0.22, 0.09, sx * 0.43, 0.50, -2.255, chrome);
+    addBox(group, 0.07, 0.22, 0.09, sx * 0.43, 0.50, 2.255, chrome);
   }
 
   /* ---- front end ---- */
-  addBox(group, 0.96, 0.17, 0.06, 0, 0.60, -2.165, dark);
-  for (const y of [0.545, 0.60, 0.655]) addBox(group, 0.96, 0.014, 0.07, 0, y, -2.175, chrome);
+  addBox(group, 0.92, 0.16, 0.06, 0, 0.60, -2.145, dark);
+  for (const y of [0.55, 0.60, 0.65]) addBox(group, 0.92, 0.012, 0.075, 0, y, -2.155, chrome);
   for (const sx of [-1, 1]) {
-    addCyl(group, 0.095, 0.095, 0.05, 18, sx * 0.60, 0.63, -2.175, head, Math.PI / 2);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.102, 0.018, 6, 18), chrome);
-    ring.position.set(sx * 0.60, 0.63, -2.19);
+    addCyl(group, 0.092, 0.092, 0.05, 18, sx * 0.56, 0.63, -2.15, head, Math.PI / 2);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.018, 6, 20), chrome);
+    ring.position.set(sx * 0.56, 0.63, -2.165);
     group.add(ring);
-    addBox(group, 0.13, 0.07, 0.035, sx * 0.775, 0.60, -2.13, amber);
+    addBox(group, 0.12, 0.065, 0.035, sx * 0.72, 0.585, -2.09, amber);
   }
 
   /* ---- rear end ---- */
+  addBox(group, 1.30, 0.34, 0.05, 0, 0.70, 2.128, dark);
   for (const sx of [-1, 1]) {
-    addBox(group, 0.17, 0.31, 0.04, sx * 0.715, 0.665, 2.175, tail);
-    addBox(group, 0.17, 0.055, 0.045, sx * 0.715, 0.845, 2.175, amber);
-    addBox(group, 0.07, 0.10, 0.045, sx * 0.78, 0.50, 2.17, head);
+    addBox(group, 0.17, 0.30, 0.045, sx * 0.54, 0.70, 2.15, tail);
+    addBox(group, 0.17, 0.05, 0.05, sx * 0.54, 0.875, 2.15, amber);
+    addBox(group, 0.07, 0.09, 0.05, sx * 0.66, 0.52, 2.14, head);
   }
-  addBox(group, 1.50, 0.035, 0.03, 0, 0.775, 2.14, chrome);
+  addBox(group, 1.34, 0.032, 0.035, 0, 0.80, 2.125, chrome);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.28), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.5, metalness: 0.1 }));
-  plate.position.set(0, 0.615, 2.163);
+  plate.position.set(0, 0.60, 2.172);
   group.add(plate);
 
   /* ---- exhausts + nitro flames ---- */
@@ -314,7 +387,7 @@ export function createPlayerCar(ctx) {
 
   /* ---- wheels ---- */
   const wheels = [];
-  for (const [wx, wz, front] of [[-0.82, -1.38, true], [0.82, -1.38, true], [-0.82, 1.40, false], [0.82, 1.40, false]]) {
+  for (const [wx, wz, front] of [[-0.79, -1.38, true], [0.79, -1.38, true], [-0.79, 1.40, false], [0.79, 1.40, false]]) {
     const w = makeWheel(0.325, 0.215, tire, rim, true);
     w.position.set(wx, 0.325, wz);
     w.userData.front = front;
@@ -323,7 +396,7 @@ export function createPlayerCar(ctx) {
   }
 
   /* ---- antenna ---- */
-  addCyl(group, 0.006, 0.008, 0.95, 5, 0.76, 1.28, 1.62, dark, 0.18);
+  addCyl(group, 0.006, 0.008, 0.95, 5, 0.72, 1.24, 1.55, dark, 0.18);
 
   /* ---- contact AO ---- */
   addContactPlane(group, 3.0, 6.0, contactTex, 0.85);
@@ -333,7 +406,7 @@ export function createPlayerCar(ctx) {
       new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.75, depthWrite: false, color: 0x000000 }),
     );
     blob.rotation.x = -Math.PI / 2;
-    blob.position.set(sx * 0.82, 0.035, sz);
+    blob.position.set(sx * 0.79, 0.035, sz);
     blob.renderOrder = 2;
     group.add(blob);
   }

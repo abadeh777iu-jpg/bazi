@@ -577,3 +577,40 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .fx-grain { animation: none; }
 }
+
+/* ---- phase 3: nitro button ---- */
+.nitro-btn {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; border-radius: 16px;
+  border: 1px solid rgba(120, 190, 255, 0.34);
+  background: linear-gradient(135deg, rgba(18, 32, 68, 0.88), rgba(8, 14, 34, 0.92));
+  color: #e2f1ff; font-family: inherit; font-size: 15px; font-weight: 700;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+  touch-action: none; backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  transition: transform 0.08s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.nitro-btn:active, .nitro-btn.active {
+  transform: scale(0.97);
+  border-color: #5cc4ff;
+  box-shadow: 0 0 22px rgba(80, 180, 255, 0.55), 0 6px 18px rgba(0, 0, 0, 0.38);
+}
+.nitro-btn .nitro-flame { font-size: 16px; filter: drop-shadow(0 0 6px rgba(90, 180, 255, 0.9)); }
+.nitro-btn .nitro-bar {
+  position: relative; width: 108px; height: 8px; border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12); overflow: hidden;
+}
+.nitro-btn .nitro-bar i {
+  position: absolute; inset: 0 auto 0 0; display: block; height: 100%; width: 60%;
+  border-radius: 99px; background: linear-gradient(90deg, #3aa0ff, #9be3ff);
+  transition: width 0.12s linear;
+}
+.nitro-btn .nitro-key {
+  font-family: inherit; font-size: 11px; padding: 2px 7px; border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); color: #bcd8f5;
+}
+@media (max-width: 640px) {
+  .nitro-btn .nitro-key { display: none; }
+  .nitro-btn .nitro-bar { width: 64px; }
+  .nitro-btn { padding: 8px 12px; gap: 7px; font-size: 13px; }
+}

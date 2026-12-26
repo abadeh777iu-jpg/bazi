@@ -96,6 +96,10 @@ const S = {
   braking: false,
   offroadWarnCd: 0,
   lastToastAt: -10,
+  yaw: 0,
+  latVel: 0,
+  drift: 0,
+  driftWarnCd: 0,
 };
 
 const keys = Object.create(null);
@@ -227,6 +231,10 @@ function updateTraffic(dt) {
 /* ---------------- run lifecycle ---------------- */
 function resetRun(attract) {
   S.s = 0;
+  S.yaw = 0;
+  S.latVel = 0;
+  S.drift = 0;
+  S.driftWarnCd = 0;
   S.speed = attract ? 27 : 0;
   S.lateral = 0;
   S.totalDist = 0;
@@ -408,16 +416,39 @@ function update(dt, t) {
   if (S.speed > maxNow) S.speed += (maxNow - S.speed) * Math.min(1, dt * 3.5);
   S.boosting = playing && wantBoost && S.nitro > 0 && S.speed > 4;
 
-  /* steering + centrifugal drift from track curvature */
+  /* steering + drift (lateral velocity with tyre grip, slides at speed / on brakes) */
   if (playing) {
+    const spdN = clamp(S.speed / MAX_SPEED, 0, 1.2);
     const grip = clamp(S.speed / 16, 0, 1);
-    S.lateral += steer * STEER_SPEED * grip * dt;
+    const targetVel = steer * STEER_SPEED * grip * 1.15;
+    let gripRate = 8.0 - 4.6 * clamp(spdN, 0, 1);
+    if (brake) gripRate *= 0.42;
+    if (S.boosting) gripRate *= 0.72;
+    S.latVel += (targetVel - S.latVel) * Math.min(1, dt * gripRate);
+    S.lateral += S.latVel * dt;
     S.lateral -= S.speed * S.speed * curvature(S.s + 2.0) * 0.42 * dt;
+
+    const slip = clamp(Math.abs(S.latVel - targetVel) / 9, 0, 1);
+    S.drift += (slip - S.drift) * Math.min(1, dt * 5);
+    const yawTarget = steer * (0.10 + 0.22 * clamp(spdN, 0, 1)) + clamp(S.latVel / 24, -0.34, 0.34);
+    S.yaw += (yawTarget - S.yaw) * Math.min(1, dt * 6.5);
+
+    if (S.drift > 0.45 && S.speed > 28) {
+      S.score += dt * 95 * S.drift;
+      if (S.driftWarnCd <= 0) { showToast('دریفت!', 'blue'); S.driftWarnCd = 1.8; }
+    }
   } else if (attract) {
     S.lateral += (Math.sin(t * 0.45) * 1.9 - S.lateral) * Math.min(1, dt * 1.4);
+    S.yaw += (0 - S.yaw) * Math.min(1, dt * 3);
+    S.latVel = 0;
+    S.drift *= Math.max(0, 1 - dt * 3);
   } else {
     S.lateral += (0 - S.lateral) * Math.min(1, dt * 2);
+    S.yaw += (0 - S.yaw) * Math.min(1, dt * 3);
+    S.latVel = 0;
+    S.drift *= Math.max(0, 1 - dt * 3);
   }
+  S.driftWarnCd = Math.max(0, S.driftWarnCd - dt);
 
   const offroad = Math.abs(S.lateral) > ROAD_HALF + 0.2;
   if (offroad && playing) {
@@ -524,8 +555,9 @@ function render(dt, t) {
 
   /* player car on the road */
   placeOnRoad(playerCar, S.s, S.lateral, 0);
+  playerCar.rotateY(S.yaw + clamp(S.latVel / 34, -0.22, 0.22));
   const speedN = clamp(S.speed / MAX_SPEED, 0, 1.25);
-  const lean = (S.state === 'playing' ? S.steerInput : 0) * clamp(speedN, 0, 1) * 0.05;
+  const lean = (S.state === 'playing' ? S.steerInput : 0) * clamp(speedN, 0, 1) * 0.05 - clamp(S.latVel / 90, -0.05, 0.05);
   const pitch = (S.braking ? 0.018 : 0) - (speedN > 0.15 ? 0.012 : 0);
   playerCar.rotateZ(lean);
   playerCar.rotateX(pitch);
@@ -534,15 +566,15 @@ function render(dt, t) {
   const wheels = playerCar.userData.wheels;
   for (const w of wheels) {
     w.userData.spin.rotation.x -= (S.speed * dt) / 0.33;
-    if (w.userData.front) w.rotation.y = S.steerInput * 0.3;
+    if (w.userData.front) w.rotation.y = S.steerInput * 0.45 - clamp(S.yaw * 0.4, -0.2, 0.2);
   }
 
   /* chase camera */
-  _v1.copy(_playerPos).addScaledVector(_T, -8.6);
-  _v1.y += 2.7;
+  _v1.copy(_playerPos).addScaledVector(_T, -7.3);
+  _v1.y += 2.35;
   _v1.addScaledVector(_R, -S.steerInput * 0.45); // gentle lag opposite to steering
-  _v2.copy(_playerPos).addScaledVector(_T, 8.0);
-  _v2.y += 1.2;
+  _v2.copy(_playerPos).addScaledVector(_T, 9.0);
+  _v2.y += 1.05;
 
   if (camSnap) {
     camPos.copy(_v1);
@@ -594,6 +626,12 @@ function bindUi() {
   on('btn-restart-pause', startGame);
   on('btn-menu', toMenu);
   ui.btnPause.addEventListener('click', (e) => { e.currentTarget.blur(); togglePause(); });
+  const nitroDown = (e) => { e.preventDefault(); touchBoost = true; };
+  const nitroUp = (e) => { e.preventDefault(); touchBoost = false; };
+  ui.nitroGauge.addEventListener('pointerdown', nitroDown);
+  ui.nitroGauge.addEventListener('pointerup', nitroUp);
+  ui.nitroGauge.addEventListener('pointercancel', nitroUp);
+  ui.nitroGauge.addEventListener('pointerleave', nitroUp);
   ui.btnMute.addEventListener('click', (e) => { e.currentTarget.blur(); toggleMute(); });
 
   window.addEventListener('keydown', (e) => {
@@ -713,7 +751,7 @@ function init() {
   boostLight.visible = false;
   playerCar.add(boostLight);
 
-  if (!NOFX) postfx = createPostFX(renderer, scene, camera, { bloomStrength: 0.32, bloomRadius: 0.5, bloomThreshold: 0.95 });
+  if (!NOFX) postfx = createPostFX(renderer, scene, camera, { bloomStrength: 0.24, bloomRadius: 0.4, bloomThreshold: 1.02 });
 
   resize();
   window.addEventListener('resize', resize);
