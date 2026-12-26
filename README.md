@@ -56,17 +56,17 @@ npx esbuild src/main.js --bundle --format=iife --minify --outfile=dist/game.js
 | ۴. Ambient Occlusion | بافت AO تماس زیر ماشین‌ها، لبهٔ آسفالت، پای نرده‌ها و صخره‌ها |
 | ۵. Low Sunset Lighting | خورشید پایین، نور جهت‌دار گرم با `shadowMap` و سایه‌های واقعی کشیده روی جاده و صخره‌ها |
 
-### فاز ۲ (در انتظار تأیید فاز ۱) — جزئیات سینمایی
+### فاز ۲ (انجام‌شده) — جزئیات سینمایی
 
 | گام | برنامه |
 | --- | --- |
-| ۶. High-Poly Peykan | مدل PBR پرجزئیات پیکان با چرخ، شیشه، پلاک و جزئیات بدنه |
-| ۷. Clear Coat | لایهٔ `clearcoat` واقعی روی رنگ بدنه |
-| ۸. Planar Reflections | بازتاب آینه‌ای محدود به گودال‌ها و آسفالت خیس |
-| ۹. Volumetric Fog & Sun Rays | مه حجمی و پرتوهای نور غروب |
-| ۱۰. Camera Motion Blur | بلور حرکتی جهت‌دار/شعاعی |
-| ۱۱. Emissive Nitro & Bloom | `UnrealBloomPass` با شعله‌های نیترو و چراغ‌های عقب |
-| ۱۲. ACES Filmic Tone Mapping | `THREE.ACESFilmicToneMapping` |
+| ۶. High-Poly Peykan | بدنهٔ اکسترودشدهٔ پیکان جوانان با گلگیر، شیشه‌ها، کروم، چراغ‌ها، پلاک، آنتن و رینگ پنج‌پره (src/cars.js) |
+| ۷. Clear Coat | MeshPhysicalMaterial با clearcoat: 1 روی رنگ بدنه، شیشه و کروم |
+| ۸. Planar Reflections | دوربین آینه‌ای هر فریم؛ ترکیب در شیدر جاده فقط داخل ماسک گودال‌ها |
+| ۹. Ambient Occlusion | AO تماس زیر خودروها، پای صخره‌ها و درخت‌ها و پای نرده‌ها |
+| ۱۰. Camera Motion Blur | بلور شعاعی وابسته به سرعت و نیترو (ShaderPass) |
+| ۱۱. Emissive Nitro & Bloom | UnrealBloomPass + شعله‌های نیترو، چراغ‌ها و نور آبی PointLight |
+| ۱۲. ACES Filmic Tone Mapping | THREE.ACESFilmicToneMapping با OutputPass |
 
 ## ساختار فایل‌ها
 
