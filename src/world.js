@@ -67,6 +67,17 @@ function createSkyDome() {
         col += cSun * pow(sd, 900.0) * 5.0;
         col += cSun * pow(sd, 64.0) * 0.5;
         col += cHorizon * pow(sd, 6.0) * 0.26;
+        // volumetric sun shafts fanning out from the sun
+        vec3 sdn = normalize(uSunDir);
+        vec3 rel = d - sdn;
+        vec3 su = normalize(cross(sdn, vec3(0.0, 1.0, 0.0)));
+        vec3 sv = cross(sdn, su);
+        float ang = atan(dot(rel, sv), dot(rel, su));
+        float rlen = length(rel);
+        float rays = pow(0.5 + 0.5 * sin(ang * 11.0 + 1.3), 7.0) * 0.62
+                   + pow(0.5 + 0.5 * sin(ang * 23.0 - 0.7), 12.0) * 0.38;
+        float rayMask = pow(sd, 3.0) * (1.0 - smoothstep(0.05, 0.62, rlen));
+        col += mix(cSun, cHorizon, 0.55) * rays * rayMask * 0.7;
         // stretched sunset cloud bands
         vec2 p = d.xz / max(0.14, d.y + 0.22);
         float n = vn(p * 1.5 + vec2(3.0, 1.0)) * 0.6 + vn(p * 3.3 + vec2(8.0, 4.0)) * 0.4;
@@ -434,6 +445,87 @@ function buildMountains(scene) {
   scene.add(group);
 }
 
+/* ============================ VALLEY MIST (volumetric fog) ============================ */
+function createMistTexture() {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, S, S);
+  for (let i = 0; i < 34; i++) {
+    const x = S * (0.14 + rnd(i * 3.7) * 0.72);
+    const y = S * (0.3 + rnd(i * 5.3) * 0.5);
+    const rx = S * (0.1 + rnd(i * 7.1) * 0.22);
+    const ry = S * (0.06 + rnd(i * 9.3) * 0.14);
+    const a = 0.05 + rnd(i * 11.7) * 0.09;
+    const grd = g.createRadialGradient(x, y, 1, x, y, Math.max(rx, ry));
+    grd.addColorStop(0, `rgba(255,255,255,${a.toFixed(3)})`);
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.save();
+    g.translate(x, y);
+    g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry));
+    g.translate(-x, -y);
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(x, y, Math.max(rx, ry), 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function buildMist(scene) {
+  const tex = createMistTexture();
+  const group = new THREE.Group();
+  group.name = 'valley-mist';
+  scene.add(group);
+  const patches = [];
+  const N = 16;
+  for (let i = 0; i < N; i++) {
+    const s = ((i + rnd(i * 2.3 + 6.1)) / N) * TRACK_LEN;
+    const side = i % 2 === 0 ? -1 : 1;
+    const lat = side * (18 + rnd(i * 4.7 + 2) * 90);
+    const w = 90 + rnd(i * 6.1) * 150;
+    const h = 22 + rnd(i * 8.3) * 30;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.3 + rnd(i * 9.9) * 0.22,
+      depthWrite: false,
+      color: i % 3 === 0 ? 0xffc79a : 0xe6a98c,
+      fog: false,
+      blending: THREE.NormalBlending,
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.position.set(0, 0, 0);
+    m.renderOrder = 3;
+    group.add(m);
+    patches.push({
+      mesh: m, mat, s, lat, h,
+      baseOpacity: mat.opacity,
+      speed: (0.6 + rnd(i * 12.1) * 1.8) * (i % 2 === 0 ? 1 : -1),
+      phase: rnd(i * 13.7) * 6.28,
+    });
+  }
+
+  let t = 0;
+  const update = (dt) => {
+    t += dt;
+    for (const p of patches) {
+      p.lat += p.speed * dt;
+      if (Math.abs(p.lat) > 130) p.lat = -Math.sign(p.lat) * 130;
+      roadPoint(p.s, p.lat, p.h * 0.34, _p);
+      p.mesh.position.copy(_p);
+      // keep the billboard facing the road
+      p.mesh.rotation.y = 0;
+      p.mat.opacity = p.baseOpacity * (0.78 + 0.22 * Math.sin(t * 0.35 + p.phase));
+    }
+  };
+  return { update };
+}
+
 /* ============================ GROUND CONTACT AO ============================ */
 function aoGroundY(s, lat) {
   const d = Math.abs(lat) - (ROAD_HALF + 1.0);
@@ -659,11 +751,13 @@ export function createWorld(scene, renderer, opts = {}) {
   buildGuardrails(scene, aoGroup);
   buildGroundAO(aoGroup, opts.contactTex);
 
-  // mountains
+  // mountains + valley mist
   buildMountains(scene);
+  const mist = buildMist(scene);
 
   const update = (dt, camera, playerPos, forward) => {
     sky.position.copy(camera.position);
+    mist.update(dt);
 
     // keep the shadow frustum centred on the action
     _sunTarget.copy(playerPos).addScaledVector(forward, 16);

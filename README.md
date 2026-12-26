@@ -63,7 +63,7 @@ npx esbuild src/main.js --bundle --format=iife --minify --outfile=dist/game.js
 | ۶. High-Poly Peykan | بدنهٔ اکسترودشدهٔ پیکان جوانان با گلگیر، شیشه‌ها، کروم، چراغ‌ها، پلاک، آنتن و رینگ پنج‌پره (src/cars.js) |
 | ۷. Clear Coat | MeshPhysicalMaterial با clearcoat: 1 روی رنگ بدنه، شیشه و کروم |
 | ۸. Planar Reflections | دوربین آینه‌ای هر فریم؛ ترکیب در شیدر جاده فقط داخل ماسک گودال‌ها |
-| ۹. Ambient Occlusion | AO تماس زیر خودروها، پای صخره‌ها و درخت‌ها و پای نرده‌ها |
+| ۹. Volumetric Fog & Sun Rays | پرتوهای خورشیدی در شیدر آسمان و مه حجمی متحرک دره (پچ‌های نیمه‌شفاف شناور) |
 | ۱۰. Camera Motion Blur | بلور شعاعی وابسته به سرعت و نیترو (ShaderPass) |
 | ۱۱. Emissive Nitro & Bloom | UnrealBloomPass + شعله‌های نیترو، چراغ‌ها و نور آبی PointLight |
 | ۱۲. ACES Filmic Tone Mapping | THREE.ACESFilmicToneMapping با OutputPass |
