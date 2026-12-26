@@ -217,13 +217,13 @@ export function createRoadTextures() {
   // ---- lane markings (edge lines + dashed dividers), weathered
   const paint = (x, y, w, h) => {
     const grd = ag.createLinearGradient(x, 0, x + w, 0);
-    grd.addColorStop(0, 'rgba(232, 223, 202, 0.72)');
-    grd.addColorStop(0.5, 'rgba(244, 236, 216, 0.9)');
-    grd.addColorStop(1, 'rgba(232, 223, 202, 0.72)');
+    grd.addColorStop(0, 'rgba(240, 232, 212, 0.9)');
+    grd.addColorStop(0.5, 'rgba(253, 247, 229, 1)');
+    grd.addColorStop(1, 'rgba(240, 232, 212, 0.9)');
     ag.fillStyle = grd;
     ag.fillRect(x, y, w, h);
   };
-  const lineW = 4;
+  const lineW = 5;
   paint(5, 0, lineW, H);           // left edge line
   paint(W - 5 - lineW, 0, lineW, H); // right edge line
   for (let seg = 0; seg < 8; seg++) {

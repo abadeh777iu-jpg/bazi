@@ -356,82 +356,74 @@ function cabinGeometry(bw, bd, tw, td, h, topZ = 0) {
   return g;
 }
 
-function createHatch(contactTex, plateTex) {
+/* Classic Peykan-style traffic car built from extruded profiles */
+function createClassicCar(contactTex, plateTex, cfg) {
   const group = new THREE.Group();
-  const bodyMat = paintMat(0xdfe2e8, { metalness: 0.5, roughness: 0.32 });
-  const body2 = paintMat(0xdfe2e8, { metalness: 0.5, roughness: 0.32, side: THREE.DoubleSide });
-  const glass = glassMat();
+  const paint = paintMat(cfg.color, { metalness: 0.5, roughness: 0.34 });
+  const paintDS = paintMat(cfg.color, { metalness: 0.5, roughness: 0.34, side: THREE.DoubleSide });
   const chrome = chromeMat();
+  const glass = glassMat();
   const tire = tireMat();
   const rim = rimMat();
   const tail = tailLampMat();
 
-  addBox(group, 1.78, 0.62, 4.0, 0, 0.66, 0, bodyMat);
-  const cabin = new THREE.Mesh(cabinGeometry(1.62, 2.5, 1.3, 1.5, 0.5, 0.15), body2);
-  cabin.position.set(0, 0.97, 0.25);
+  const body = new THREE.Mesh(sideExtrude(cfg.body, 1.68, 0.04, 2), paint);
+  body.castShadow = true;
+  group.add(body);
+
+  const cabin = new THREE.Mesh(sideExtrude(cfg.cabin, 1.44, 0.045, 2), paintDS);
   cabin.castShadow = true;
   group.add(cabin);
-  const rg = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.52), glass);
-  rg.position.set(0, 1.2, 1.47);
-  rg.rotation.x = 0.34;
-  group.add(rg);
-  for (const sx of [-1, 1]) addBox(group, 0.34, 0.2, 0.035, sx * 0.58, 0.84, 2.012, tail);
-  addBox(group, 1.7, 0.16, 0.18, 0, 0.48, 2.02, darkMat());
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.5 }));
-  plate.position.set(0, 0.64, 2.03);
+
+  const sideGlass = new THREE.Mesh(sideExtrude(cfg.sideGlass, 0.014, 0.001, 1), glass);
+  sideGlass.position.x = 0.72;
+  const sideGlassL = new THREE.Mesh(sideExtrude(cfg.sideGlass, 0.014, 0.001, 1), glass);
+  sideGlassL.position.x = -0.72;
+  group.add(sideGlass, sideGlassL);
+
+  addBox(group, 1.24, 0.03, cfg.rearGlassLen, 0, cfg.rearGlassY, cfg.rearGlassZ, glass, 0, cfg.rearGlassTilt);
+
+  addBox(group, 1.78, 0.115, 0.16, 0, 0.46, cfg.rearZ + 0.08, chrome);
+  addBox(group, 1.78, 0.115, 0.16, 0, 0.46, cfg.frontZ - 0.08, chrome);
+
+  for (const sx of [-1, 1]) addBox(group, 0.17, 0.28, 0.04, sx * 0.70, 0.67, cfg.rearZ + 0.01, tail);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.27), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.5 }));
+  plate.position.set(0, 0.60, cfg.rearZ + 0.02);
   group.add(plate);
-  addBox(group, 0.035, 0.05, 3.9, 0.895, 0.76, 0, chrome);
-  addBox(group, 0.035, 0.05, 3.9, -0.895, 0.76, 0, chrome);
+  addBox(group, 1.48, 0.035, 0.03, 0, 0.78, cfg.rearZ - 0.01, chrome);
 
   const wheels = [];
-  for (const [wx, wz] of [[-0.82, -1.3], [0.82, -1.3], [-0.82, 1.3], [0.82, 1.3]]) {
+  for (const [wx, wz] of [[-0.80, cfg.wheelFront], [0.80, cfg.wheelFront], [-0.80, cfg.wheelRear], [0.80, cfg.wheelRear]]) {
     const w = makeWheel(0.32, 0.21, tire, rim);
     w.position.set(wx, 0.32, wz);
     group.add(w);
     wheels.push(w);
   }
-  addContactPlane(group, 3.0, 5.6, contactTex, 0.82);
+  addContactPlane(group, 3.0, cfg.aoLen, contactTex, 0.82);
   group.userData = { wheels };
   return group;
 }
 
+function createHatch(contactTex, plateTex) {
+  return createClassicCar(contactTex, plateTex, {
+    color: 0xdfe2e8,
+    body: [[-2.00, 0.36], [-2.01, 0.60], [-1.95, 0.70], [-1.55, 0.76], [-0.85, 0.82], [0.30, 0.83], [1.40, 0.82], [1.90, 0.76], [2.00, 0.60], [1.98, 0.36], [1.70, 0.31], [-1.70, 0.31]],
+    cabin: [[-1.05, 0.78], [-0.55, 1.20], [-0.22, 1.42], [0.55, 1.42], [1.15, 1.30], [1.62, 0.82], [1.20, 0.78]],
+    sideGlass: [[-0.88, 0.90], [-0.42, 1.30], [0.04, 1.30], [0.04, 0.90]],
+    rearGlassLen: 0.68, rearGlassY: 1.06, rearGlassZ: 1.39, rearGlassTilt: 0.79,
+    rearZ: 2.00, frontZ: -2.00, wheelFront: -1.30, wheelRear: 1.34, aoLen: 5.6,
+  });
+}
+
 function createSedan(contactTex, plateTex) {
-  const group = new THREE.Group();
-  const bodyMat = paintMat(0xc9b48f, { metalness: 0.45, roughness: 0.38 });
-  const body2 = paintMat(0xc9b48f, { metalness: 0.45, roughness: 0.38, side: THREE.DoubleSide });
-  const glass = glassMat();
-  const chrome = chromeMat();
-  const tire = tireMat();
-  const rim = rimMat();
-  const tail = tailLampMat();
-
-  addBox(group, 1.76, 0.56, 4.4, 0, 0.63, 0, bodyMat);
-  addBox(group, 1.68, 0.07, 1.1, 0, 0.86, 1.55, bodyMat);
-  const cabin = new THREE.Mesh(cabinGeometry(1.56, 2.2, 1.32, 1.5, 0.48, -0.1), body2);
-  cabin.position.set(0, 0.86, 0.05);
-  cabin.castShadow = true;
-  group.add(cabin);
-  const rg = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.56), glass);
-  rg.position.set(0, 1.11, 0.79);
-  rg.rotation.x = 0.74;
-  group.add(rg);
-  for (const sx of [-1, 1]) addBox(group, 0.36, 0.17, 0.035, sx * 0.55, 0.74, 2.212, tail);
-  addBox(group, 1.84, 0.12, 0.22, 0, 0.46, 2.16, chrome);
-  addBox(group, 1.56, 0.045, 0.03, 0, 0.8, 2.211, chrome);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.27), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.5 }));
-  plate.position.set(0, 0.62, 2.218);
-  group.add(plate);
-
-  const wheels = [];
-  for (const [wx, wz] of [[-0.8, -1.4], [0.8, -1.4], [-0.8, 1.4], [0.8, 1.4]]) {
-    const w = makeWheel(0.32, 0.21, tire, rim);
-    w.position.set(wx, 0.32, wz);
-    group.add(w);
-    wheels.push(w);
-  }
-  addContactPlane(group, 3.1, 6.2, contactTex, 0.84);
-  group.userData = { wheels };
-  return group;
+  return createClassicCar(contactTex, plateTex, {
+    color: 0xc9b48f,
+    body: [[-2.16, 0.36], [-2.17, 0.58], [-2.10, 0.68], [-1.72, 0.74], [-0.94, 0.80], [0.20, 0.82], [1.28, 0.81], [1.98, 0.79], [2.15, 0.72], [2.16, 0.54], [2.12, 0.36], [1.80, 0.31], [-1.80, 0.31]],
+    cabin: [[-1.00, 0.76], [-0.52, 1.18], [-0.20, 1.40], [0.52, 1.41], [0.86, 1.30], [1.26, 0.79], [1.00, 0.76]],
+    sideGlass: [[-0.86, 0.88], [-0.40, 1.29], [0.82, 1.29], [1.16, 0.88]],
+    rearGlassLen: 0.66, rearGlassY: 1.045, rearGlassZ: 1.055, rearGlassTilt: 0.91,
+    rearZ: 2.16, frontZ: -2.16, wheelFront: -1.38, wheelRear: 1.40, aoLen: 6.0,
+  });
 }
 
 function createTruck(contactTex, plateTex) {
