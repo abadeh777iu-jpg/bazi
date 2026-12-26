@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#120d20">
+  <title>پیکان جوانان — جادهٔ دماوند</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="game">
+    <canvas id="view" aria-label="بازی رانندگی پیکان در جادهٔ دماوند"></canvas>
+
+    <div class="fx fx-vignette"></div>
+    <div class="fx fx-grain"></div>
+    <div class="fx fx-bars"><span></span><span></span></div>
+    <div id="flash" class="fx fx-flash"></div>
+
+    <header id="hud" class="hud hidden" aria-live="off">
+      <div class="hud-top">
+        <div class="speedo">
+          <div class="speedo-num"><span id="hud-speed">۰</span></div>
+          <div class="speedo-unit">کیلومتر بر ساعت</div>
+        </div>
+
+        <div class="hud-center">
+          <div id="combo" class="combo">ضریب ۱×</div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><span>امتیاز</span><b id="hud-score">۰</b></div>
+          <div class="stat"><span>مسافت</span><b id="hud-dist">۰٫۰ کیلومتر</b></div>
+          <div class="stat best"><span>رکورد</span><b id="hud-best">۰</b></div>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="gauge nitro-gauge" id="nitro-gauge">
+          <div class="gauge-label"><span>نیترو</span><small id="nitro-hint">Space</small></div>
+          <div class="bar"><i id="nitro-fill"></i></div>
+        </div>
+        <div class="gauge body-gauge">
+          <div class="gauge-label"><span>بدنه</span></div>
+          <div class="pips" id="health-pips"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+    </header>
+
+    <div class="quick-actions">
+      <button id="btn-pause" class="icon-btn hidden" title="توقف (P)" aria-label="توقف">II</button>
+      <button id="btn-mute" class="icon-btn" title="صدا (M)" aria-label="صدا">🔊</button>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <section id="menu" class="overlay">
+      <div class="menu-inner">
+        <div class="eyebrow">نسخهٔ سه‌بعدی · فاز ۱ — صحنه، جاده و نورپردازی</div>
+        <h1>پیکان <em>جوانان</em></h1>
+        <p class="tagline">جادهٔ خیسِ دماوند، غروب طلایی و یک پیکان آبی که باید برسونه.</p>
+
+        <button id="btn-start" class="btn primary">شروع رانندگی <kbd>Enter</kbd></button>
+
+        <div class="controls">
+          <div class="ctrl"><span class="keys"><kbd>←</kbd><kbd>→</kbd></span><span>فرمان</span></div>
+          <div class="ctrl"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd></span><span>گاز و ترمز</span></div>
+          <div class="ctrl"><span class="keys"><kbd>Space</kbd></span><span>نیترو</span></div>
+          <div class="ctrl"><span class="keys"><kbd>P</kbd><kbd>M</kbd></span><span>توقف · صدا</span></div>
+        </div>
+
+        <div class="best-line">بهترین رکورد شما: <b id="menu-best">۰</b></div>
+      </div>
+    </section>
+
+    <section id="pause" class="overlay hidden">
+      <div class="menu-inner small">
+        <div class="eyebrow">توقف موقت</div>
+        <h2>نفس بگیر</h2>
+        <p class="tagline">جاده منتظرته.</p>
+        <div class="btn-row">
+          <button id="btn-resume" class="btn primary">ادامه بده <kbd>P</kbd></button>
+          <button id="btn-restart-pause" class="btn ghost">شروع دوباره</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="over" class="overlay hidden">
+      <div class="menu-inner small">
+        <div class="eyebrow">پایان مسیر</div>
+        <h2 id="over-title">پیکان داغ کرد!</h2>
+        <p id="over-sub" class="tagline">بدنه دیگه تحمل نکرد. دوباره امتحان کن.</p>
+        <div class="stat-grid">
+          <div><span>امتیاز</span><b id="over-score">۰</b></div>
+          <div><span>مسافت</span><b id="over-dist">۰ کیلومتر</b></div>
+          <div><span>رکورد</span><b id="over-best">۰</b></div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-retry" class="btn primary">دوباره <kbd>Enter</kbd></button>
+          <button id="btn-menu" class="btn ghost">صفحهٔ اصلی</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="touch" class="touch hidden" aria-hidden="true">
+      <div class="touch-steer">
+        <button data-steer="-1" aria-label="چپ">◀</button>
+        <button data-steer="1" aria-label="راست">▶</button>
+      </div>
+      <div class="touch-pedals">
+        <button data-nitro="1" class="nitro">نیترو</button>
+      </div>
+    </div>
+  </div>
+
+  <noscript>برای اجرای بازی، جاوااسکریپت مرورگر را فعال کن.</noscript>
+  <script src="dist/game.js"></script>
+</body>
+</html>

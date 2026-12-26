@@ -1,0 +1,480 @@
+import * as THREE from 'three';
+
+/* ------------------------------------------------------------------
+   Phase 2 vehicles.
+   - Player: high-poly PBR Peykan Javanan (extruded body shell,
+     chrome trim, glass, detailed wheels, clearcoat paint, emissive
+     lamps and additive nitro flames).
+   - Traffic: clean placeholder bodies sharing the same PBR materials.
+------------------------------------------------------------------ */
+
+function addBox(parent, w, h, d, x, y, z, mat, ry = 0, rx = 0, rz = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+
+function addCyl(parent, rTop, rBot, h, seg, x, y, z, mat, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg), mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/* Extrude a car side profile given as [z, y] points across the width (x). */
+function sideExtrude(points, width, bevel = 0.03, bevelSegs = 2) {
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x1, y1] = points[i], [x2, y2] = points[(i + 1) % points.length];
+    area += x1 * y2 - x2 * y1;
+  }
+  const pts = area < 0 ? [...points].reverse() : points;
+  const shape = new THREE.Shape();
+  pts.forEach(([z, y], i) => (i === 0 ? shape.moveTo(z, y) : shape.lineTo(z, y)));
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.001, width - bevel * 2),
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: bevelSegs,
+    steps: 1,
+    curveSegments: 4,
+  });
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(width / 2 - bevel, 0, 0);
+  return geo;
+}
+
+function addContactPlane(parent, w, d, contactTex, opacity = 0.85) {
+  const mat = new THREE.MeshBasicMaterial({
+    map: contactTex,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    color: 0x000000,
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.03;
+  m.renderOrder = 2;
+  parent.add(m);
+  return m;
+}
+
+/* ---------------- PBR materials ---------------- */
+const paintMat = (color, opts = {}) => new THREE.MeshPhysicalMaterial({
+  color,
+  metalness: opts.metalness ?? 0.55,
+  roughness: opts.roughness ?? 0.3,
+  clearcoat: opts.clearcoat ?? 1.0,
+  clearcoatRoughness: opts.clearcoatRoughness ?? 0.06,
+  envMapIntensity: opts.envMapIntensity ?? 1.15,
+  side: opts.side ?? THREE.FrontSide,
+});
+
+const chromeMat = () => new THREE.MeshPhysicalMaterial({
+  color: 0xeadff0,
+  metalness: 1.0,
+  roughness: 0.12,
+  clearcoat: 0.6,
+  clearcoatRoughness: 0.05,
+  envMapIntensity: 1.5,
+});
+
+const glassMat = () => new THREE.MeshPhysicalMaterial({
+  color: 0x07101d,
+  metalness: 0.25,
+  roughness: 0.04,
+  clearcoat: 1.0,
+  clearcoatRoughness: 0.02,
+  envMapIntensity: 1.7,
+  transparent: true,
+  opacity: 0.86,
+  side: THREE.DoubleSide,
+});
+
+const tireMat = () => new THREE.MeshStandardMaterial({ color: 0x0b0b10, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.3 });
+const rimMat = () => new THREE.MeshStandardMaterial({ color: 0xb9c2d0, roughness: 0.24, metalness: 1.0, envMapIntensity: 1.3 });
+const rimDarkMat = () => new THREE.MeshStandardMaterial({ color: 0x1b1e26, roughness: 0.5, metalness: 0.85, envMapIntensity: 0.7 });
+const darkMat = () => new THREE.MeshStandardMaterial({ color: 0x111116, roughness: 0.85, metalness: 0.15 });
+const seamMat = () => new THREE.MeshStandardMaterial({ color: 0x0a0b11, roughness: 0.9, metalness: 0.0 });
+
+const tailLampMat = () => new THREE.MeshStandardMaterial({
+  color: 0x520b07,
+  emissive: 0xff2a10,
+  emissiveIntensity: 3.2,
+  roughness: 0.3,
+  metalness: 0.1,
+});
+const headLampMat = () => new THREE.MeshStandardMaterial({
+  color: 0xfff6dc,
+  emissive: 0xffe6ae,
+  emissiveIntensity: 1.7,
+  roughness: 0.12,
+  metalness: 0.2,
+});
+const amberLampMat = () => new THREE.MeshStandardMaterial({
+  color: 0xd27a10,
+  emissive: 0xff8a12,
+  emissiveIntensity: 1.2,
+  roughness: 0.3,
+  metalness: 0.1,
+});
+
+/* ---------------- wheels ---------------- */
+function makeWheel(radius, width, tire, rim, detailed = false) {
+  const pivot = new THREE.Group();
+  const spin = new THREE.Group();
+  pivot.add(spin);
+
+  const tyre = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, detailed ? 26 : 18), tire);
+  tyre.rotation.z = Math.PI / 2;
+  tyre.castShadow = true;
+  spin.add(tyre);
+
+  if (detailed) {
+    for (const sx of [-1, 1]) {
+      const shoulder = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.86, radius * 0.14, 8, 22), tire);
+      shoulder.rotation.y = Math.PI / 2;
+      shoulder.position.x = sx * width * 0.5;
+      spin.add(shoulder);
+    }
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.66, radius * 0.66, width * 1.01, 22), rim);
+    dish.rotation.z = Math.PI / 2;
+    spin.add(dish);
+    const well = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width * 1.03, 20), rimDarkMat());
+    well.rotation.z = Math.PI / 2;
+    spin.add(well);
+    for (let k = 0; k < 5; k++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(width * 1.04, radius * 0.2, radius * 0.56), rim);
+      spoke.rotation.x = (k * Math.PI * 2) / 5;
+      spin.add(spoke);
+    }
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.2, radius * 0.2, width * 1.08, 14), chromeMat());
+    cap.rotation.z = Math.PI / 2;
+    spin.add(cap);
+  } else {
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.015, 16), rim);
+    hub.rotation.z = Math.PI / 2;
+    spin.add(hub);
+  }
+
+  pivot.userData.spin = spin;
+  return pivot;
+}
+
+/* ============================ PLAYER PEYKAN ============================ */
+export function createPlayerCar(ctx) {
+  const { contactTex, plateTex } = ctx;
+  const group = new THREE.Group();
+
+  const paint = paintMat(0x1448b8);
+  const paintDS = paintMat(0x1448b8, { side: THREE.DoubleSide });
+  const chrome = chromeMat();
+  const glass = glassMat();
+  const tire = tireMat();
+  const rim = rimMat();
+  const dark = darkMat();
+  const seam = seamMat();
+  const tail = tailLampMat();
+  const head = headLampMat();
+  const amber = amberLampMat();
+
+  /* ---- body shell ---- */
+  const bodyProfile = [
+    [-2.16, 0.36], [-2.17, 0.58], [-2.10, 0.68], [-1.72, 0.74], [-0.94, 0.80],
+    [0.20, 0.82], [1.28, 0.81], [1.98, 0.79], [2.15, 0.72], [2.16, 0.54],
+    [2.12, 0.36], [1.80, 0.31], [-1.80, 0.31],
+  ];
+  const body = new THREE.Mesh(sideExtrude(bodyProfile, 1.70, 0.04, 2), paint);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+
+  /* ---- greenhouse ---- */
+  const cabinProfile = [
+    [-1.00, 0.76], [-0.52, 1.18], [-0.20, 1.40], [0.52, 1.41], [0.86, 1.30],
+    [1.26, 0.79], [1.00, 0.76],
+  ];
+  const cabin = new THREE.Mesh(sideExtrude(cabinProfile, 1.46, 0.045, 2), paintDS);
+  cabin.castShadow = true;
+  group.add(cabin);
+
+  /* ---- glass ---- */
+  const windsHI = addBox(group, 1.30, 0.028, 0.66, 0, 0.975, -0.765, glass, 0, -0.72);
+  windsHI.castShadow = false;
+  const rearGlass = addBox(group, 1.26, 0.028, 0.70, 0, 1.045, 1.055, glass, 0, 0.91);
+  rearGlass.castShadow = false;
+
+  const frontSideWin = [[-0.86, 0.88], [-0.40, 1.29], [0.02, 1.29], [0.02, 0.88]];
+  const rearSideWin = [[0.10, 0.88], [0.10, 1.29], [0.82, 1.29], [1.16, 0.88]];
+  const fsw = new THREE.Mesh(sideExtrude(frontSideWin, 0.014, 0.001, 1), glass);
+  fsw.position.x = 0.729;
+  const rsw = new THREE.Mesh(sideExtrude(rearSideWin, 0.014, 0.001, 1), glass);
+  rsw.position.x = 0.729;
+  const fswL = new THREE.Mesh(sideExtrude(frontSideWin, 0.014, 0.001, 1), glass);
+  fswL.position.x = -0.729;
+  const rswL = new THREE.Mesh(sideExtrude(rearSideWin, 0.014, 0.001, 1), glass);
+  rswL.position.x = -0.729;
+  group.add(fsw, rsw, fswL, rswL);
+
+  /* ---- bright trim ---- */
+  for (const sx of [-1, 1]) {
+    addBox(group, 0.018, 0.026, 2.04, sx * 0.737, 0.865, 0.14, chrome);
+    addBox(group, 0.014, 0.030, 1.92, sx * 0.706, 1.305, 0.22, chrome);
+    addBox(group, 0.020, 0.042, 4.02, sx * 0.860, 0.665, 0.0, chrome);
+    addBox(group, 0.008, 0.42, 0.014, sx * 0.858, 0.585, -0.44, seam);
+    addBox(group, 0.008, 0.42, 0.014, sx * 0.858, 0.585, 0.52, seam);
+    addBox(group, 0.008, 0.42, 0.014, sx * 0.858, 0.585, 1.34, seam);
+    addBox(group, 0.024, 0.034, 0.17, sx * 0.866, 0.735, -0.10, chrome);
+    addBox(group, 0.024, 0.034, 0.17, sx * 0.866, 0.735, 0.66, chrome);
+    addBox(group, 0.03, 0.028, 0.11, sx * 0.865, 0.90, -0.80, chrome);
+    addBox(group, 0.15, 0.095, 0.05, sx * 0.94, 0.955, -0.78, paint);
+    for (const wz of [-1.38, 1.40]) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.032, 6, 18, Math.PI), paint);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(sx * 0.845, 0.335, wz);
+      arch.castShadow = true;
+      group.add(arch);
+    }
+  }
+
+  /* ---- bumpers ---- */
+  addBox(group, 1.80, 0.115, 0.17, 0, 0.46, -2.215, chrome);
+  addBox(group, 1.80, 0.125, 0.17, 0, 0.46, 2.215, chrome);
+  for (const sx of [-1, 1]) {
+    addBox(group, 0.07, 0.24, 0.09, sx * 0.44, 0.50, -2.26, chrome);
+    addBox(group, 0.07, 0.24, 0.09, sx * 0.44, 0.50, 2.26, chrome);
+  }
+
+  /* ---- front end ---- */
+  addBox(group, 0.96, 0.17, 0.06, 0, 0.60, -2.165, dark);
+  for (const y of [0.545, 0.60, 0.655]) addBox(group, 0.96, 0.014, 0.07, 0, y, -2.175, chrome);
+  for (const sx of [-1, 1]) {
+    addCyl(group, 0.095, 0.095, 0.05, 18, sx * 0.60, 0.63, -2.175, head, Math.PI / 2);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.102, 0.018, 6, 18), chrome);
+    ring.position.set(sx * 0.60, 0.63, -2.19);
+    group.add(ring);
+    addBox(group, 0.13, 0.07, 0.035, sx * 0.775, 0.60, -2.13, amber);
+  }
+
+  /* ---- rear end ---- */
+  for (const sx of [-1, 1]) {
+    addBox(group, 0.17, 0.31, 0.04, sx * 0.715, 0.665, 2.175, tail);
+    addBox(group, 0.17, 0.055, 0.045, sx * 0.715, 0.845, 2.175, amber);
+    addBox(group, 0.07, 0.10, 0.045, sx * 0.78, 0.50, 2.17, head);
+  }
+  addBox(group, 1.50, 0.035, 0.03, 0, 0.775, 2.14, chrome);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.28), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.5, metalness: 0.1 }));
+  plate.position.set(0, 0.615, 2.163);
+  group.add(plate);
+
+  /* ---- exhausts + nitro flames ---- */
+  const flames = [];
+  for (const sx of [-1, 1]) {
+    addCyl(group, 0.042, 0.042, 0.26, 12, sx * 0.30, 0.285, 2.24, chrome, Math.PI / 2);
+
+    const flameGeo = new THREE.ConeGeometry(0.085, 0.9, 10, 1, true);
+    flameGeo.rotateX(Math.PI / 2);
+    flameGeo.translate(0, 0, 0.45);
+    const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({
+      color: 0x5cc4ff,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    }));
+    flame.position.set(sx * 0.30, 0.285, 2.36);
+    flame.visible = false;
+    group.add(flame);
+
+    const coreGeo = new THREE.ConeGeometry(0.042, 0.55, 8, 1, true);
+    coreGeo.rotateX(Math.PI / 2);
+    coreGeo.translate(0, 0, 0.275);
+    const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({
+      color: 0xe6f6ff,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    }));
+    flame.add(core);
+    flames.push(flame);
+  }
+
+  /* ---- wheels ---- */
+  const wheels = [];
+  for (const [wx, wz, front] of [[-0.82, -1.38, true], [0.82, -1.38, true], [-0.82, 1.40, false], [0.82, 1.40, false]]) {
+    const w = makeWheel(0.325, 0.215, tire, rim, true);
+    w.position.set(wx, 0.325, wz);
+    w.userData.front = front;
+    group.add(w);
+    wheels.push(w);
+  }
+
+  /* ---- antenna ---- */
+  addCyl(group, 0.006, 0.008, 0.95, 5, 0.76, 1.28, 1.62, dark, 0.18);
+
+  /* ---- contact AO ---- */
+  addContactPlane(group, 3.0, 6.0, contactTex, 0.85);
+  for (const sx of [-1, 1]) for (const sz of [-1.38, 1.40]) {
+    const blob = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, 1.0),
+      new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.75, depthWrite: false, color: 0x000000 }),
+    );
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(sx * 0.82, 0.035, sz);
+    blob.renderOrder = 2;
+    group.add(blob);
+  }
+
+  group.userData = { wheels, bodyMat: paint, flames, tailMat: tail, headMat: head };
+  return group;
+}
+
+/* ============================ TRAFFIC ============================ */
+function cabinGeometry(bw, bd, tw, td, h, topZ = 0) {
+  const g = new THREE.BufferGeometry();
+  const bl = [-bw / 2, 0, -bd / 2], br = [bw / 2, 0, -bd / 2], rr = [bw / 2, 0, bd / 2], rl = [-bw / 2, 0, bd / 2];
+  const tlf = [-tw / 2, h, -td / 2 + topZ], trf = [tw / 2, h, -td / 2 + topZ];
+  const trr = [tw / 2, h, td / 2 + topZ], tlr = [-tw / 2, h, td / 2 + topZ];
+  const v = [bl, br, rr, rl, tlf, trf, trr, tlr];
+  const idx = [4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+function createHatch(contactTex, plateTex) {
+  const group = new THREE.Group();
+  const bodyMat = paintMat(0xdfe2e8, { metalness: 0.5, roughness: 0.32 });
+  const body2 = paintMat(0xdfe2e8, { metalness: 0.5, roughness: 0.32, side: THREE.DoubleSide });
+  const glass = glassMat();
+  const chrome = chromeMat();
+  const tire = tireMat();
+  const rim = rimMat();
+  const tail = tailLampMat();
+
+  addBox(group, 1.78, 0.62, 4.0, 0, 0.66, 0, bodyMat);
+  const cabin = new THREE.Mesh(cabinGeometry(1.62, 2.5, 1.3, 1.5, 0.5, 0.15), body2);
+  cabin.position.set(0, 0.97, 0.25);
+  cabin.castShadow = true;
+  group.add(cabin);
+  const rg = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.52), glass);
+  rg.position.set(0, 1.2, 1.47);
+  rg.rotation.x = 0.34;
+  group.add(rg);
+  for (const sx of [-1, 1]) addBox(group, 0.34, 0.2, 0.035, sx * 0.58, 0.84, 2.012, tail);
+  addBox(group, 1.7, 0.16, 0.18, 0, 0.48, 2.02, darkMat());
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.5 }));
+  plate.position.set(0, 0.64, 2.03);
+  group.add(plate);
+  addBox(group, 0.035, 0.05, 3.9, 0.895, 0.76, 0, chrome);
+  addBox(group, 0.035, 0.05, 3.9, -0.895, 0.76, 0, chrome);
+
+  const wheels = [];
+  for (const [wx, wz] of [[-0.82, -1.3], [0.82, -1.3], [-0.82, 1.3], [0.82, 1.3]]) {
+    const w = makeWheel(0.32, 0.21, tire, rim);
+    w.position.set(wx, 0.32, wz);
+    group.add(w);
+    wheels.push(w);
+  }
+  addContactPlane(group, 3.0, 5.6, contactTex, 0.82);
+  group.userData = { wheels };
+  return group;
+}
+
+function createSedan(contactTex, plateTex) {
+  const group = new THREE.Group();
+  const bodyMat = paintMat(0xc9b48f, { metalness: 0.45, roughness: 0.38 });
+  const body2 = paintMat(0xc9b48f, { metalness: 0.45, roughness: 0.38, side: THREE.DoubleSide });
+  const glass = glassMat();
+  const chrome = chromeMat();
+  const tire = tireMat();
+  const rim = rimMat();
+  const tail = tailLampMat();
+
+  addBox(group, 1.76, 0.56, 4.4, 0, 0.63, 0, bodyMat);
+  addBox(group, 1.68, 0.07, 1.1, 0, 0.86, 1.55, bodyMat);
+  const cabin = new THREE.Mesh(cabinGeometry(1.56, 2.2, 1.32, 1.5, 0.48, -0.1), body2);
+  cabin.position.set(0, 0.86, 0.05);
+  cabin.castShadow = true;
+  group.add(cabin);
+  const rg = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.56), glass);
+  rg.position.set(0, 1.11, 0.79);
+  rg.rotation.x = 0.74;
+  group.add(rg);
+  for (const sx of [-1, 1]) addBox(group, 0.36, 0.17, 0.035, sx * 0.55, 0.74, 2.212, tail);
+  addBox(group, 1.84, 0.12, 0.22, 0, 0.46, 2.16, chrome);
+  addBox(group, 1.56, 0.045, 0.03, 0, 0.8, 2.211, chrome);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.27), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.5 }));
+  plate.position.set(0, 0.62, 2.218);
+  group.add(plate);
+
+  const wheels = [];
+  for (const [wx, wz] of [[-0.8, -1.4], [0.8, -1.4], [-0.8, 1.4], [0.8, 1.4]]) {
+    const w = makeWheel(0.32, 0.21, tire, rim);
+    w.position.set(wx, 0.32, wz);
+    group.add(w);
+    wheels.push(w);
+  }
+  addContactPlane(group, 3.1, 6.2, contactTex, 0.84);
+  group.userData = { wheels };
+  return group;
+}
+
+function createTruck(contactTex, plateTex) {
+  const group = new THREE.Group();
+  const cargoMat = paintMat(0x2f5f63, { metalness: 0.35, roughness: 0.6, clearcoat: 0.4 });
+  const cabMat = paintMat(0x223f4a, { metalness: 0.5, roughness: 0.42 });
+  const doorMat = paintMat(0x274f54, { metalness: 0.35, roughness: 0.58, clearcoat: 0.3 });
+  const dark = darkMat();
+  const tire = tireMat();
+  const rim = rimMat();
+  const tail = tailLampMat();
+  const chrome = chromeMat();
+
+  addBox(group, 2.3, 2.35, 5.3, 0, 1.72, 0.5, cargoMat);
+  addBox(group, 1.02, 2.05, 0.03, -0.54, 1.72, 3.16, doorMat);
+  addBox(group, 1.02, 2.05, 0.03, 0.54, 1.72, 3.16, doorMat);
+  addBox(group, 0.04, 2.05, 0.05, 0, 1.72, 3.17, dark);
+  addBox(group, 2.16, 1.5, 1.8, 0, 1.12, -2.9, cabMat);
+  addBox(group, 2.0, 0.62, 0.06, 0, 1.45, -3.82, glassMat());
+  addBox(group, 2.2, 0.32, 5.0, 0, 0.44, 0.3, dark);
+  addBox(group, 2.34, 0.18, 0.2, 0, 0.52, 3.2, new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.6, metalness: 0.4 }));
+  for (const sx of [-1, 1]) addBox(group, 0.34, 0.16, 0.04, sx * 0.86, 0.84, 3.21, tail);
+  addBox(group, 0.84, 0.05, 0.04, 0, 0.66, 3.21, chrome);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.5 }));
+  plate.position.set(0, 0.98, 3.215);
+  group.add(plate);
+
+  const wheels = [];
+  for (const [wx, wz] of [[-0.97, -2.7], [0.97, -2.7], [-0.97, 1.5], [0.97, 1.5]]) {
+    const w = makeWheel(0.46, 0.3, tire, rim);
+    w.position.set(wx, 0.46, wz);
+    group.add(w);
+    wheels.push(w);
+  }
+  addContactPlane(group, 3.9, 8.6, contactTex, 0.9);
+  group.userData = { wheels };
+  return group;
+}
+
+export function createTrafficFactory(ctx) {
+  return {
+    hatch: () => createHatch(ctx.contactTex, ctx.plateTex),
+    sedan: () => createSedan(ctx.contactTex, ctx.plateTex),
+    truck: () => createTruck(ctx.contactTex, ctx.plateTex),
+  };
+}
