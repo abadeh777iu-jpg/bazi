@@ -195,7 +195,7 @@ function updateBestUi() {
 function initTraffic() {
   for (const car of traffic) scene.remove(car.group);
   traffic = [];
-  const N = 30;
+  const N = 20;
   for (let i = 0; i < N; i++) {
     const type = i % 7 === 3 ? 'truck' : (i % 3 === 0 ? 'sedan' : 'hatch');
     const lane = LANE_OFFSETS[i % 3] + (hash(i * 7.3 + 0.5) - 0.5) * 1.0;
@@ -603,6 +603,7 @@ function render(dt, t) {
 
   updateBoostFx(t, dt);
   updateReflection();
+  world.sunLight.shadow.needsUpdate = true;
 
   if (postfx && !NOFX) {
     const playing = S.state === 'playing';
@@ -680,7 +681,7 @@ function bindUi() {
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  const cap = qLevel >= 1 ? 1.0 : 1.75;
+  const cap = qLevel >= 2 ? 0.8 : (qLevel >= 1 ? 1.0 : 1.25);
   const pr = LOWQ ? 0.5 : Math.min(window.devicePixelRatio || 1, cap);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
@@ -690,8 +691,8 @@ function resize() {
   camera.updateProjectionMatrix();
   if (postfx) postfx.setSize(w, h, pr);
   if (REFLECT) {
-    const rw = Math.max(256, Math.floor(w * pr * 0.5));
-    const rh = Math.max(144, Math.floor(h * pr * 0.5));
+    const rw = Math.max(256, Math.floor(w * pr * 0.35));
+    const rh = Math.max(144, Math.floor(h * pr * 0.35));
     if (!reflRT) reflRT = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, depthBuffer: true });
     else reflRT.setSize(rw, rh);
   }
@@ -702,21 +703,25 @@ let perfWarm = 0, perfAcc = 0, perfFrames = 0;
 function maybeDegrade(dt) {
   if (FORCE_HQ || LOWQ) return;
   perfWarm += dt;
-  if (perfWarm < 4) return;
+  if (perfWarm < 1.2) return;
   perfAcc += dt;
   perfFrames++;
-  if (perfAcc < 2.0) return;
+  if (perfAcc < 1.1) return;
   const fps = perfFrames / perfAcc;
   perfAcc = 0;
   perfFrames = 0;
-  if (fps < 27 && qLevel < 2) {
-    qLevel++;
+  if (qLevel >= 3) return;
+  const need = fps < 22 ? 3 : fps < 32 ? 2 : fps < 46 ? 1 : 0;
+  if (need > qLevel) {
+    qLevel = Math.min(3, need);
     if (qLevel === 1) {
       resize();
     } else {
       REFLECT = false;
       world.reflUniforms.uReflStrength.value = 0;
       if (postfx) postfx.bloom.enabled = false;
+      if (qLevel >= 3 && postfx) postfx.motion.enabled = false;
+      resize();
     }
   }
 }
@@ -744,7 +749,9 @@ function init() {
   playerCar = createPlayerCar({ contactTex, plateTex });
   scene.add(playerCar);
 
-  world = createWorld(scene, renderer, { shadowSize: LOWQ ? 1024 : 2048, contactTex });
+  world = createWorld(scene, renderer, { shadowSize: LOWQ ? 1024 : 1536, contactTex });
+  world.sunLight.shadow.autoUpdate = false;
+  world.sunLight.shadow.needsUpdate = true;
 
   boostLight = new THREE.PointLight(0x4aa8ff, 0, 16, 2);
   boostLight.position.set(0, 0.42, 2.7);

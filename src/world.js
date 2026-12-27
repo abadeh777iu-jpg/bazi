@@ -482,13 +482,13 @@ function buildMist(scene) {
   group.name = 'valley-mist';
   scene.add(group);
   const patches = [];
-  const N = 16;
+  const N = 10;
   for (let i = 0; i < N; i++) {
     const s = ((i + rnd(i * 2.3 + 6.1)) / N) * TRACK_LEN;
     const side = i % 2 === 0 ? -1 : 1;
     const lat = side * (18 + rnd(i * 4.7 + 2) * 90);
-    const w = 90 + rnd(i * 6.1) * 150;
-    const h = 22 + rnd(i * 8.3) * 30;
+    const w = 60 + rnd(i * 6.1) * 110;
+    const h = 18 + rnd(i * 8.3) * 22;
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
       transparent: true,
