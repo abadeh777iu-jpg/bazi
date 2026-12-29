@@ -1,16 +1,25 @@
 {
   "name": "bazi",
-  "version": "1.0.0",
-  "description": "یک بازی رانندگی سینمایی و بی‌پایان با موتور جادهٔ شبه‌سه‌بعدی (pseudo-3D) که در مرورگر اجرا می‌شود. شما پشت فرمان یک پیکان جوانان آبی لاجوردی، در جاده‌ای خیس و کوهستانی، به سمت دماوند در غروب طلایی می‌رانید.",
-  "main": "index.js",
+  "version": "1.1.0",
+  "description": "پیکان جوانان — جادهٔ دماوند: بازی رانندگی سینمایی سه‌بعدی (Three.js/WebGL) با HUD فارسی، صدای Web Audio و کنترل لمسی.",
+  "private": true,
   "scripts": {
     "build": "esbuild src/main.js --bundle --format=iife --minify --outfile=dist/game.js",
-    "devbuild": "esbuild src/main.js --bundle --format=iife --sourcemap --outfile=dist/game.js"
+    "devbuild": "esbuild src/main.js --bundle --format=iife --sourcemap --outfile=dist/game.js",
+    "build:single": "node scripts/build-single.mjs",
+    "test": "node --test tests/",
+    "smoke": "node scripts/smoke.mjs",
+    "verify": "npm run build && npm run build:single && npm run test && npm run smoke"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "game",
+    "threejs",
+    "webgl",
+    "driving",
+    "persian"
+  ],
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "devDependencies": {
     "esbuild": "^0.28.2",
     "three": "^0.188.0"

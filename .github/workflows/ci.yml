@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/3d-cinematic, feat/subagent-overhaul]
+  pull_request:
+    branches: [main, feat/3d-cinematic, feat/subagent-overhaul]
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run test
+      - run: npm run build
+      - run: npm run build:single
+      - run: npm run smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-dist
+          path: |
+            dist/game.js
+            peykan-3d.html
