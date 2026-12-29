@@ -1,0 +1,62 @@
+{
+  "track": {
+    "lengthMeters": 4200,
+    "roadHalfWidthMeters": 10.5,
+    "lanes": 3
+  },
+  "environment": {
+    "sunDirection": [
+      0.56,
+      0.17,
+      -0.81
+    ],
+    "fogNear": 130,
+    "fogFar": 1300,
+    "shadowMapSize": 1536,
+    "shadowMapSizeLow": 1024,
+    "trafficCount": 20
+  },
+  "qualityLadder": [
+    {
+      "level": 0,
+      "name": "high",
+      "pixelRatioCap": 1.25,
+      "reflections": true,
+      "bloom": true,
+      "motionBlur": true,
+      "degradeBelowFps": 46
+    },
+    {
+      "level": 1,
+      "name": "medium",
+      "pixelRatioCap": 1,
+      "reflections": true,
+      "bloom": true,
+      "motionBlur": true,
+      "degradeBelowFps": 32
+    },
+    {
+      "level": 2,
+      "name": "low",
+      "pixelRatioCap": 0.8,
+      "reflections": false,
+      "bloom": false,
+      "motionBlur": true,
+      "degradeBelowFps": 22
+    },
+    {
+      "level": 3,
+      "name": "minimal",
+      "pixelRatioCap": 0.8,
+      "reflections": false,
+      "bloom": false,
+      "motionBlur": false
+    }
+  ],
+  "urlFlags": {
+    "lowq": "force lowest quality",
+    "hq": "disable adaptive degrade",
+    "still": "render a single QA frame",
+    "autostart": "skip menu"
+  }
+}

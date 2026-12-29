@@ -1,0 +1,60 @@
+{
+  "speed": {
+    "maxMps": 62.5,
+    "boostMaxMps": 82.5,
+    "accelMps2": 11.5,
+    "brakeMps2": 30,
+    "coastMps2": 4.2,
+    "offroadMaxMps": 24,
+    "steerSpeedMps": 13.5,
+    "maxLateralMeters": 16
+  },
+  "nitro": {
+    "start": 65,
+    "max": 100,
+    "burnPerSecond": 24,
+    "regenPerSecond": 3.2,
+    "nearMissBonus": 16
+  },
+  "health": {
+    "max": 3,
+    "invulnerabilitySeconds": 1.5,
+    "crashSpeedFactor": 0.42
+  },
+  "score": {
+    "basePerSecond": 24,
+    "comboMax": 5,
+    "comboDurationSeconds": 5,
+    "nearMissPoints": 150,
+    "driftPointsPerSecond": 95,
+    "comboBonusPerLevel": 0.35
+  },
+  "traffic": {
+    "count": 20,
+    "truckEveryNth": 7,
+    "laneOffsets": [
+      -7,
+      0,
+      7
+    ],
+    "hatchSpeedRange": [
+      19,
+      34
+    ],
+    "truckSpeedRange": [
+      14,
+      22
+    ]
+  },
+  "drift": {
+    "gripRateBase": 8,
+    "gripLossAtSpeed": 4.6,
+    "brakeGripFactor": 0.42,
+    "boostGripFactor": 0.72,
+    "yawBase": 0.1,
+    "yawSpeedGain": 0.22,
+    "slipYawGain": 0.34,
+    "driftThreshold": 0.45,
+    "driftMinSpeed": 28
+  }
+}
