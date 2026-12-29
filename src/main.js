@@ -8,6 +8,7 @@ import { createPlayerCar, createTrafficFactory } from './cars.js';
 import { createContactShadowTexture, createPlateTexture } from './textures.js';
 import { GameAudio } from './audio.js';
 import { createPostFX } from './postfx.js';
+import { loadSave, writeSave } from './core/save.js';
 
 /* ==================================================================
    پیکان جوانان — جادهٔ دماوند
@@ -180,11 +181,15 @@ function updateHud() {
   }
 }
 
+function currentSave() {
+  return loadSave();
+}
 function loadBest() {
-  try { return Math.max(0, Number(localStorage.getItem('peykan-damavand-best')) || 0); } catch (e) { return 0; }
+  return Math.max(0, currentSave().best);
 }
 function saveBest() {
-  try { localStorage.setItem('peykan-damavand-best', String(S.best)); } catch (e) { /* ignore */ }
+  const save = currentSave();
+  writeSave({ ...save, best: S.best });
 }
 function updateBestUi() {
   ui.best.textContent = fmt(S.best);
@@ -302,6 +307,8 @@ function togglePause() {
 function toggleMute() {
   GameAudio.setMuted(!GameAudio.muted);
   ui.btnMute.textContent = GameAudio.muted ? '🔇' : '🔊';
+  const save = currentSave();
+  writeSave({ ...save, settings: { ...save.settings, muted: GameAudio.muted } });
 }
 
 function endGame() {
@@ -741,7 +748,12 @@ function frame(now) {
 
 /* ---------------- boot ---------------- */
 function init() {
-  S.best = loadBest();
+  const saved = currentSave();
+  S.best = Math.max(0, saved.best);
+  if (saved.settings.muted) {
+    GameAudio.setMuted(true);
+    ui.btnMute.textContent = '🔇';
+  }
 
   const contactTex = createContactShadowTexture();
   const plateTex = createPlateTexture();

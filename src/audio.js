@@ -8,6 +8,19 @@ export const GameAudio = (() => {
   let ac = null, master = null;
   let eng = null, wind = null, rain = null;
   let ready = false, muted = false;
+  const lastPlayed = Object.create(null);
+  let visibilityBound = false;
+
+  /* per-sound cooldown so rapid events cannot spawn unbounded voices */
+  function canPlay(key, cooldownSeconds) {
+    if (!ready || muted) return false;
+    const now = ac.currentTime;
+    if (!(key in lastPlayed) || now - lastPlayed[key] >= cooldownSeconds) {
+      lastPlayed[key] = now;
+      return true;
+    }
+    return false;
+  }
 
   function noiseBuffer(ctx, seconds = 2) {
     const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
@@ -77,6 +90,25 @@ export const GameAudio = (() => {
     eng.nitro.src.start();
 
     ready = true;
+    if (!visibilityBound && typeof document !== 'undefined') {
+      visibilityBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) suspend(); else resume();
+      });
+    }
+  }
+
+  function suspend() { if (ac && ac.state === 'running') ac.suspend(); }
+  function resume() { if (ac && ac.state === 'suspended') ac.resume(); }
+
+  function dispose() {
+    if (!ready) return;
+    try {
+      eng.osc1.stop(); eng.osc2.stop(); wind.src.stop(); rain.src.stop(); eng.nitro.src.stop();
+      ac.close();
+    } catch (error) { /* nodes already stopped */ }
+    ready = false;
+    ac = null; master = null;
   }
 
   function update(speedPct, throttle, boostingNow) {
@@ -125,12 +157,27 @@ export const GameAudio = (() => {
   }
 
   return {
-    init, update, setMuted,
+    init, update, setMuted, suspend, resume, dispose,
     get muted() { return muted; },
-    nearMiss() { blip(920, 0.16, 'triangle', 0.1, 1.7); noiseBurst(0.24, 0.16, 2400, 500); },
-    crash() { noiseBurst(0.45, 0.5, 1400, 110, 'lowpass'); blip(95, 0.4, 'sine', 0.35, 0.35); },
-    boost() { blip(380, 0.5, 'sawtooth', 0.08, 2.4); noiseBurst(0.55, 0.2, 800, 3800); },
-    start() { blip(520, 0.14, 'triangle', 0.12, 1.3); blip(780, 0.2, 'sine', 0.09, 1.2); },
-    over() { blip(330, 0.4, 'sawtooth', 0.12, 0.45); noiseBurst(0.8, 0.25, 900, 90, 'lowpass'); },
+    nearMiss() {
+      if (!canPlay('nearMiss', 0.09)) return;
+      blip(920, 0.16, 'triangle', 0.1, 1.7); noiseBurst(0.24, 0.16, 2400, 500);
+    },
+    crash() {
+      if (!canPlay('crash', 0.14)) return;
+      noiseBurst(0.45, 0.5, 1400, 110, 'lowpass'); blip(95, 0.4, 'sine', 0.35, 0.35);
+    },
+    boost() {
+      if (!canPlay('boost', 0.45)) return;
+      blip(380, 0.5, 'sawtooth', 0.08, 2.4); noiseBurst(0.55, 0.2, 800, 3800);
+    },
+    start() {
+      if (!canPlay('start', 0.2)) return;
+      blip(520, 0.14, 'triangle', 0.12, 1.3); blip(780, 0.2, 'sine', 0.09, 1.2);
+    },
+    over() {
+      if (!canPlay('over', 0.3)) return;
+      blip(330, 0.4, 'sawtooth', 0.12, 0.45); noiseBurst(0.8, 0.25, 900, 90, 'lowpass');
+    },
   };
 })();
