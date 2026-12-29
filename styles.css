@@ -614,3 +614,20 @@ kbd {
   .nitro-btn .nitro-bar { width: 64px; }
   .nitro-btn { padding: 8px 12px; gap: 7px; font-size: 13px; }
 }
+
+/* ---- mobile touch pass ---- */
+html, body { overscroll-behavior: none; }
+#game { touch-action: none; }
+@media (pointer: coarse) {
+  .touch button { width: 92px; height: 92px; font-size: 28px; border-radius: 26px; }
+  .touch .nitro { width: 112px; font-size: 16px; }
+  .touch { padding: 20px 22px 26px; }
+  .hud-bottom { padding-bottom: 8px; }
+  .nitro-btn { display: none; }
+  .btn { min-height: 52px; }
+  .icon-btn { width: 46px; height: 46px; }
+}
+@media (max-height: 480px) and (pointer: coarse) {
+  .touch button { width: 74px; height: 74px; font-size: 24px; }
+  .touch .nitro { width: 92px; }
+}

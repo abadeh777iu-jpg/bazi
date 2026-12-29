@@ -192,6 +192,25 @@ const amberLampMat = () => new THREE.MeshStandardMaterial({
   metalness: 0.1,
 });
 
+/* ---------------- badge ---------------- */
+function createBadgeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 96;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 256, 96);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#eef3ff';
+  g.font = '700 56px Tahoma';
+  g.fillText('جوانان', 128, 34);
+  g.fillStyle = '#ffd166';
+  g.font = '700 26px Tahoma';
+  g.fillText('GT', 128, 78);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /* ---------------- wheels ---------------- */
 function makeWheel(radius, width, tire, rim, detailed = false) {
   const pivot = new THREE.Group();
@@ -210,15 +229,15 @@ function makeWheel(radius, width, tire, rim, detailed = false) {
       shoulder.position.x = sx * width * 0.5;
       spin.add(shoulder);
     }
-    const dish = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.66, radius * 0.66, width * 1.01, 22), rim);
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.66, radius * 0.66, width * 1.01, 22), rimDarkMat());
     dish.rotation.z = Math.PI / 2;
     spin.add(dish);
     const well = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width * 1.03, 20), rimDarkMat());
     well.rotation.z = Math.PI / 2;
     spin.add(well);
-    for (let k = 0; k < 5; k++) {
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(width * 1.04, radius * 0.2, radius * 0.56), rim);
-      spoke.rotation.x = (k * Math.PI * 2) / 5;
+    for (let k = 0; k < 4; k++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(width * 1.04, radius * 0.22, radius * 0.62), rim);
+      spoke.rotation.x = (k * Math.PI * 2) / 4;
       spin.add(spoke);
     }
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.2, radius * 0.2, width * 1.08, 14), chromeMat());
@@ -309,9 +328,9 @@ export function createPlayerCar(ctx) {
     addBox(group, 0.03, 0.028, 0.11, sx * 0.865, 0.90, -0.82, chrome);
     addBox(group, 0.15, 0.09, 0.05, sx * 0.945, 0.955, -0.80, paint);
     for (const wz of [-1.38, 1.40]) {
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.035, 7, 20, Math.PI), paint);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.415, 0.036, 7, 20, Math.PI), paint);
       arch.rotation.y = Math.PI / 2;
-      arch.position.set(sx * 0.838, 0.33, wz);
+      arch.position.set(sx * 0.862, 0.335, wz);
       arch.castShadow = true;
       group.add(arch);
     }
@@ -325,15 +344,35 @@ export function createPlayerCar(ctx) {
     addBox(group, 0.07, 0.22, 0.09, sx * 0.43, 0.50, 2.255, chrome);
   }
 
-  /* ---- front end ---- */
-  addBox(group, 0.92, 0.16, 0.06, 0, 0.60, -2.145, dark);
-  for (const y of [0.55, 0.60, 0.65]) addBox(group, 0.92, 0.012, 0.075, 0, y, -2.155, chrome);
+  /* ---- underbody + valance (closes the gap to the road) ---- */
+  addBox(group, 1.52, 0.2, 3.5, 0, 0.24, 0, dark);
+  addBox(group, 1.56, 0.2, 0.24, 0, 0.34, 2.0, dark);
+  addBox(group, 1.5, 0.18, 0.24, 0, 0.34, -2.0, dark);
+
+  /* ---- youngan GT badges ---- */
+  const badgeMat = new THREE.MeshBasicMaterial({ map: createBadgeTexture(), transparent: true, depthWrite: false });
+  const rearBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), badgeMat);
+  rearBadge.position.set(0, 0.885, 2.02);
+  rearBadge.rotation.set(-0.2, Math.PI, 0);
+  group.add(rearBadge);
   for (const sx of [-1, 1]) {
-    addCyl(group, 0.092, 0.092, 0.05, 18, sx * 0.56, 0.63, -2.15, head, Math.PI / 2);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.018, 6, 20), chrome);
-    ring.position.set(sx * 0.56, 0.63, -2.165);
-    group.add(ring);
-    addBox(group, 0.12, 0.065, 0.035, sx * 0.72, 0.585, -2.09, amber);
+    const sideBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.13), badgeMat);
+    sideBadge.position.set(sx * 0.866, 0.6, -1.5);
+    sideBadge.rotation.y = sx * Math.PI / 2;
+    group.add(sideBadge);
+  }
+
+  /* ---- front end ---- */
+  addBox(group, 0.62, 0.15, 0.06, 0, 0.60, -2.145, dark);
+  for (const y of [0.555, 0.60, 0.645]) addBox(group, 0.62, 0.011, 0.075, 0, y, -2.155, chrome);
+  for (const sx of [-1, 1]) {
+    for (const lx of [0.42, 0.64]) {
+      addCyl(group, 0.075, 0.075, 0.05, 18, sx * lx, 0.635, -2.15, head, Math.PI / 2);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.015, 6, 18), chrome);
+      ring.position.set(sx * lx, 0.635, -2.163);
+      group.add(ring);
+    }
+    addBox(group, 0.12, 0.06, 0.035, sx * 0.765, 0.575, -2.055, amber);
   }
 
   /* ---- rear end ---- */
@@ -387,9 +426,9 @@ export function createPlayerCar(ctx) {
 
   /* ---- wheels ---- */
   const wheels = [];
-  for (const [wx, wz, front] of [[-0.79, -1.38, true], [0.79, -1.38, true], [-0.79, 1.40, false], [0.79, 1.40, false]]) {
-    const w = makeWheel(0.325, 0.215, tire, rim, true);
-    w.position.set(wx, 0.325, wz);
+  for (const [wx, wz, front] of [[-0.83, -1.38, true], [0.83, -1.38, true], [-0.83, 1.40, false], [0.83, 1.40, false]]) {
+    const w = makeWheel(0.335, 0.23, tire, rim, true);
+    w.position.set(wx, 0.335, wz);
     w.userData.front = front;
     group.add(w);
     wheels.push(w);
@@ -406,7 +445,7 @@ export function createPlayerCar(ctx) {
       new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.75, depthWrite: false, color: 0x000000 }),
     );
     blob.rotation.x = -Math.PI / 2;
-    blob.position.set(sx * 0.79, 0.035, sz);
+    blob.position.set(sx * 0.83, 0.035, sz);
     blob.renderOrder = 2;
     group.add(blob);
   }

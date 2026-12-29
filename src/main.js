@@ -58,6 +58,7 @@ const fmt = (n) => FA.format(Math.round(n));
 const fmt1 = (n) => FA1.format(n);
 const faDigits = (s) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const isTouchDevice = () => (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function hash(n) {
@@ -274,7 +275,7 @@ function startGame() {
   ui.hud.classList.remove('hidden');
   ui.btnPause.classList.remove('hidden');
   ui.btnPause.textContent = 'II';
-  if (matchMedia('(pointer: coarse)').matches) ui.touch.classList.remove('hidden');
+  if (isTouchDevice()) ui.touch.classList.remove('hidden');
   showToast('برو!', '', true);
   last = performance.now();
 }
@@ -577,8 +578,8 @@ function render(dt, t) {
   }
 
   /* chase camera */
-  _v1.copy(_playerPos).addScaledVector(_T, -7.3);
-  _v1.y += 2.35;
+  _v1.copy(_playerPos).addScaledVector(_T, -7.0);
+  _v1.y += 2.08;
   _v1.addScaledVector(_R, -S.steerInput * 0.45); // gentle lag opposite to steering
   _v2.copy(_playerPos).addScaledVector(_T, 9.0);
   _v2.y += 1.05;
@@ -666,6 +667,27 @@ function bindUi() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && S.state === 'playing') togglePause();
   });
+
+  /* drag anywhere on the road to steer (mobile) */
+  let dragId = -1, dragStartX = 0;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    dragId = e.pointerId;
+    dragStartX = e.clientX;
+    try { canvas.setPointerCapture(e.pointerId); } catch (error) { /* capture unsupported */ }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== dragId) return;
+    const span = Math.min(120, Math.max(60, window.innerWidth * 0.16));
+    touchSteer = clamp((e.clientX - dragStartX) / span, -1, 1);
+  });
+  const endDrag = (e) => {
+    if (e.pointerId !== dragId) return;
+    dragId = -1;
+    touchSteer = 0;
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
 
   for (const b of document.querySelectorAll('[data-steer]')) {
     const v = Number(b.dataset.steer);
