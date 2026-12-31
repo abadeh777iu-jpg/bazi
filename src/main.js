@@ -20,7 +20,9 @@ import { loadSave, writeSave } from './core/save.js';
 const $ = (id) => document.getElementById(id);
 
 const URL_PARAMS = new URLSearchParams(location.search);
-const LOWQ = URL_PARAMS.has('lowq');
+const isTouchDevice = () => (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+const MOBILE = isTouchDevice();
+const LOWQ = URL_PARAMS.has('lowq') || (MOBILE && !URL_PARAMS.has('hq'));
 const NOFX = LOWQ || URL_PARAMS.has('nofx');
 const FORCE_HQ = URL_PARAMS.has('hq');
 
@@ -58,7 +60,6 @@ const fmt = (n) => FA.format(Math.round(n));
 const fmt1 = (n) => FA1.format(n);
 const faDigits = (s) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const isTouchDevice = () => (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function hash(n) {
@@ -711,7 +712,7 @@ function bindUi() {
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   const cap = qLevel >= 2 ? 0.8 : (qLevel >= 1 ? 1.0 : 1.25);
-  const pr = LOWQ ? 0.5 : Math.min(window.devicePixelRatio || 1, cap);
+  const pr = LOWQ ? (MOBILE ? 0.85 : 0.5) : Math.min(window.devicePixelRatio || 1, cap);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   canvas.style.width = w + 'px';
@@ -783,7 +784,7 @@ function init() {
   playerCar = createPlayerCar({ contactTex, plateTex });
   scene.add(playerCar);
 
-  world = createWorld(scene, renderer, { shadowSize: LOWQ ? 1024 : 1536, contactTex });
+  world = createWorld(scene, renderer, { shadowSize: LOWQ ? 1024 : 1536, lowq: LOWQ, contactTex });
   world.sunLight.shadow.autoUpdate = false;
   world.sunLight.shadow.needsUpdate = true;
 

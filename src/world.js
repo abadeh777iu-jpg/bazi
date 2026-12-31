@@ -237,10 +237,9 @@ function makeRockGeometry(seed) {
   return geo;
 }
 
-function buildRocks(scene, rockMatA, rockMatB) {
+function buildRocks(scene, rockMatA, rockMatB, perMesh = 72) {
   const geoA = makeRockGeometry(1.7);
   const geoB = makeRockGeometry(5.3);
-  const perMesh = 72;
   const meshA = new THREE.InstancedMesh(geoA, rockMatA, perMesh);
   const meshB = new THREE.InstancedMesh(geoB, rockMatB, perMesh);
   meshA.castShadow = meshA.receiveShadow = true;
@@ -476,13 +475,13 @@ function createMistTexture() {
   return t;
 }
 
-function buildMist(scene) {
+function buildMist(scene, count = 10) {
   const tex = createMistTexture();
   const group = new THREE.Group();
   group.name = 'valley-mist';
   scene.add(group);
   const patches = [];
-  const N = 10;
+  const N = count;
   for (let i = 0; i < N; i++) {
     const s = ((i + rnd(i * 2.3 + 6.1)) / N) * TRACK_LEN;
     const side = i % 2 === 0 ? -1 : 1;
@@ -741,7 +740,7 @@ export function createWorld(scene, renderer, opts = {}) {
     roughnessMap: rockTex.roughnessMap, roughness: 1.0, metalness: 0.0,
     color: 0xd9cbe6, vertexColors: true, envMapIntensity: 0.5,
   });
-  buildRocks(scene, rockMatA, rockMatB);
+  buildRocks(scene, rockMatA, rockMatB, opts.lowq ? 36 : 72);
 
   // trees & guardrails + ground contact AO
   buildTrees(scene);
@@ -753,7 +752,7 @@ export function createWorld(scene, renderer, opts = {}) {
 
   // mountains + valley mist
   buildMountains(scene);
-  const mist = buildMist(scene);
+  const mist = buildMist(scene, opts.lowq ? 5 : 10);
 
   const update = (dt, camera, playerPos, forward) => {
     sky.position.copy(camera.position);
